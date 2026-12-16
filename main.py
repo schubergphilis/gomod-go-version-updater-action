@@ -43,11 +43,12 @@ RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
 DIGEST_PATTERN = re.compile(r"sha256:[0-9a-f]{64}")
 
-# A `FROM golang:<version><variant>[@sha256:<digest>]` line. The variant, e.g.
-# `-alpine`, and an optional digest pin are captured so that they survive - or,
-# for the digest, get updated by - a version bump.
+# A `FROM [<registry>/]golang:<version><variant>[@sha256:<digest>]` line. An
+# optional registry/mirror prefix, the variant (e.g. `-alpine`), and an
+# optional digest pin are captured so that they survive - or, for the digest,
+# get updated by - a version bump.
 FROM_GOLANG_PATTERN = re.compile(
-    r"(?P<prefix>FROM\s+(?:--\S+\s+)*golang:)"
+    r"(?P<prefix>FROM\s+(?:--\S+\s+)*(?:[^\s/]+/)*golang:)"
     r"(?P<version>\d+\.\d+(?:\.\d+)?)"
     r"(?P<variant>[\w.\-]*)"
     r"(?:@sha256:(?P<digest>[0-9a-f]{64}))?"

@@ -583,6 +583,74 @@ class TestUpdateDigestPinnedDockerfile(unittest.TestCase):
             f"FROM --platform=$BUILDPLATFORM golang:{self.latest} AS builder\n",
         )
 
+    def test_registry_prefix_is_supported(self):
+        prefix = (
+            "123456789012.dkr.ecr.eu-central-1.amazonaws.com/docker-hub/library"
+        )
+        setup_file_with_version(
+            DOCKERFILE,
+            f"FROM {prefix}/golang:1.2.3-alpine AS builder\nFROM scratch\n",
+        )
+
+        main()
+
+        self.assertEqual(
+            read_file(DOCKERFILE),
+            f"FROM {prefix}/golang:{self.latest}-alpine AS builder\n"
+            "FROM scratch\n",
+        )
+
+    def test_registry_prefix_with_platform_and_port_is_supported(self):
+        prefix = "registry.example.com:5000/docker-hub/library"
+        setup_file_with_version(
+            DOCKERFILE,
+            f"FROM --platform=$BUILDPLATFORM {prefix}/golang:1.2.3-alpine\n",
+        )
+
+        main()
+
+        self.assertEqual(
+            read_file(DOCKERFILE),
+            f"FROM --platform=$BUILDPLATFORM {prefix}"
+            f"/golang:{self.latest}-alpine\n",
+        )
+
+    @patch("requests.Session.head")
+    @patch("main.get_registry_token", return_value="a-token")
+    def test_registry_prefix_with_digest_is_bumped(
+        self, _mock_token, mock_head
+    ):
+        mock_head.return_value = manifest_response(200, NEW_DIGEST)
+        prefix = (
+            "123456789012.dkr.ecr.eu-central-1.amazonaws.com/docker-hub/library"
+        )
+        setup_file_with_version(
+            DOCKERFILE,
+            f"FROM {prefix}/golang:1.2.3-alpine@{OLD_DIGEST} AS builder\n",
+        )
+
+        main()
+
+        self.assertEqual(
+            read_file(DOCKERFILE),
+            f"FROM {prefix}/golang:{self.latest}-alpine@{NEW_DIGEST}"
+            " AS builder\n",
+        )
+        self.assertTrue(
+            mock_head.call_args.args[0].endswith(f"{self.latest}-alpine")
+        )
+
+    def test_non_golang_image_suffix_is_ignored(self):
+        content = (
+            "FROM my-golang:1.2.3-alpine AS first\n"
+            "FROM registry.example.com/team/my-golang:1.2.3-alpine AS second\n"
+        )
+        setup_file_with_version(DOCKERFILE, content)
+
+        main()
+
+        self.assertEqual(read_file(DOCKERFILE), content)
+
 
 if __name__ == "__main__":
     unittest.main()
